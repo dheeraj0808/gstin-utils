@@ -1,6 +1,6 @@
 {
   "name": "gstin-utils",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "A lightweight, zero-dependency utility package for Indian GSTIN validation, parsing, normalization, masking, and metadata extraction.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

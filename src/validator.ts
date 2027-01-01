@@ -8,6 +8,7 @@
 import { GSTINValidationResult, GSTINParsedResult } from './types';
 import { STATE_CODE_MAP, getStateNameByCode } from './state-codes';
 import { computeChecksum, isChecksumValid } from './checksum';
+import { cleanInput, sanitizeGSTIN } from './sanitize';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -38,40 +39,29 @@ const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
 
 // ---------------------------------------------------------------------------
-// Helpers (internal)
-// ---------------------------------------------------------------------------
-
-/**
- * Safely coerces input to a trimmed, uppercased string.
- * Returns an empty string for null, undefined, or non-string values.
- *
- * @internal
- */
-function sanitize(input: unknown): string {
-  if (input === null || input === undefined) return '';
-  if (typeof input !== 'string') return '';
-  return input.trim().toUpperCase();
-}
-
-// ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
 
 /**
- * Normalizes a GSTIN string by trimming whitespace and converting
- * to uppercase. Useful before storing or comparing GSTINs.
+ * Normalizes a GSTIN string by removing whitespace (spaces, tabs, line breaks,
+ * non-breaking spaces), hyphens/dashes (`-`, `–`, `—`, `−`), and invisible
+ * characters (zero-width spaces, BOM, etc.) from anywhere in the value, then
+ * converting to uppercase. Other characters (such as `/` or `.`) are preserved
+ * so invalid input remains invalid, and characters are never auto-corrected.
  *
  * @param gstin - Raw GSTIN input
- * @returns Cleaned GSTIN string (trimmed + uppercased)
+ * @returns Cleaned GSTIN string (stripped + uppercased)
  *
  * @example
  * ```ts
  * normalizeGSTIN('  27aapfu0939f1zv  '); // "27AAPFU0939F1ZV"
- * normalizeGSTIN(null);                   // ""
+ * normalizeGSTIN('27 AAPFU0939F 1ZV');   // "27AAPFU0939F1ZV"
+ * normalizeGSTIN('27-AAPFU0939F-1ZV');   // "27AAPFU0939F1ZV"
+ * normalizeGSTIN(null);                  // ""
  * ```
  */
 export function normalizeGSTIN(gstin: unknown): string {
-  return sanitize(gstin);
+  return sanitizeGSTIN(gstin);
 }
 
 /**
@@ -91,7 +81,7 @@ export function normalizeGSTIN(gstin: unknown): string {
  * ```
  */
 export function isValidGSTIN(gstin: unknown): boolean {
-  const normalized = sanitize(gstin);
+  const normalized = sanitizeGSTIN(gstin);
   if (normalized.length !== 15) return false;
   if (!GSTIN_REGEX.test(normalized)) return false;
 
@@ -126,7 +116,7 @@ export function isValidGSTIN(gstin: unknown): boolean {
  * ```
  */
 export function validateGSTIN(gstin: unknown): GSTINValidationResult {
-  const normalized = sanitize(gstin);
+  const normalized = sanitizeGSTIN(gstin);
   const errors: string[] = [];
 
   // 1. Length check
@@ -244,7 +234,7 @@ export function validateGSTIN(gstin: unknown): GSTINValidationResult {
  */
 export function parseGSTIN(gstin: unknown): GSTINParsedResult | null {
   const raw = typeof gstin === 'string' ? gstin : '';
-  const normalized = sanitize(gstin);
+  const normalized = sanitizeGSTIN(gstin);
 
   if (normalized.length < 15) return null;
 
@@ -281,7 +271,7 @@ export function parseGSTIN(gstin: unknown): GSTINParsedResult | null {
  * ```
  */
 export function getStateCodeFromGSTIN(gstin: unknown): string | null {
-  const normalized = sanitize(gstin);
+  const normalized = sanitizeGSTIN(gstin);
   if (normalized.length < 2) return null;
   return normalized.substring(0, 2);
 }
@@ -316,7 +306,7 @@ export function getStateNameFromGSTIN(gstin: unknown): string | null {
  * ```
  */
 export function getPANFromGSTIN(gstin: unknown): string | null {
-  const normalized = sanitize(gstin);
+  const normalized = sanitizeGSTIN(gstin);
   if (normalized.length < 12) return null;
   return normalized.substring(2, 12);
 }
@@ -336,7 +326,7 @@ export function getPANFromGSTIN(gstin: unknown): string | null {
  * ```
  */
 export function maskGSTIN(gstin: unknown): string | null {
-  const normalized = sanitize(gstin);
+  const normalized = sanitizeGSTIN(gstin);
   if (normalized.length < 15) return null;
 
   const prefix = normalized.substring(0, 5);   // "27AAP"
@@ -359,6 +349,6 @@ export function maskGSTIN(gstin: unknown): string | null {
  */
 export function isValidStateCode(code: unknown): boolean {
   if (typeof code !== 'string') return false;
-  const trimmed = code.trim();
-  return trimmed in STATE_CODE_MAP;
+  const cleaned = cleanInput(code);
+  return cleaned in STATE_CODE_MAP;
 }

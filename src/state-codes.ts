@@ -8,6 +8,8 @@
  * Reference: https://www.gst.gov.in
  */
 
+import { cleanInput } from './sanitize';
+
 export const STATE_CODE_MAP: Record<string, string> = {
   '01': 'Jammu & Kashmir',
   '02': 'Himachal Pradesh',
@@ -75,5 +77,5 @@ export function getAllStateCodes(): string[] {
  */
 export function getStateNameByCode(code: string): string | undefined {
   if (typeof code !== 'string') return undefined;
-  return STATE_CODE_MAP[code.trim()];
+  return STATE_CODE_MAP[cleanInput(code)];
 }

@@ -18,9 +18,11 @@ Working with Indian GST (Goods and Services Tax) data is a common requirement in
 - 🔍 **Parse** a GSTIN into state code, PAN, entity code, and more
 - 🏷️ **Extract** state names, PAN numbers, and metadata
 - 🔒 **Mask** GSTINs for safe display in logs or UI
-- 📐 **Normalize** raw user input (trim + uppercase)
+- 📐 **Normalize** raw user input (strip whitespace, hyphens/dashes, invisible characters + uppercase)
 - 🗺️ **Map** all 37+ Indian state/UT codes to their names
 - 🛡️ **Zero dependencies** — lightweight and secure
+
+> **Note:** `gstin-utils` validates a GSTIN's **format, state code, and check digit only**. It does **not** query the GST portal or verify whether a GST registration is active, cancelled, or belongs to a real business.
 
 ---
 
@@ -88,23 +90,40 @@ A GSTIN is a **15-character alphanumeric** string with the following structure:
 
 ### `normalizeGSTIN(gstin: unknown): string`
 
-Trims whitespace and converts to uppercase.
+Cleans a GSTIN string by removing the following characters from **anywhere** in the value (not just the ends) and converting to uppercase:
+
+- Whitespace: spaces, tabs, line breaks, and non-breaking spaces (`\u00A0`)
+- Hyphens and dashes: `-`, `–`, `—`, and the minus sign `−`
+- Invisible characters: zero-width spaces (`\u200B`, `\u200C`, `\u200D`), BOM (`\uFEFF`), soft hyphens, etc.
+
+Other characters (such as `/` or `.`) are **never** removed, and mistyped letters or digits (such as `O` instead of `0`) are **never** auto-corrected, so invalid input stays invalid.
 
 ```ts
-normalizeGSTIN('  27aapfu0939f1zv  '); // "27AAPFU0939F1ZV"
-normalizeGSTIN(null);                   // ""
+normalizeGSTIN('  27aapfu0939f1zv  ');           // "27AAPFU0939F1ZV"
+normalizeGSTIN('27 AAPFU0939F 1ZV');             // "27AAPFU0939F1ZV"
+normalizeGSTIN('27-AAPFU0939F-1ZV');             // "27AAPFU0939F1ZV"
+normalizeGSTIN('27\u200BAAPFU0939F\u20141ZV');   // "27AAPFU0939F1ZV"
+normalizeGSTIN('27/AAPFU0939F/1ZV');             // "27/AAPFU0939F/1ZV" (stays invalid)
+normalizeGSTIN('27.AAPFU0939F.1ZV');             // "27.AAPFU0939F.1ZV" (stays invalid)
+normalizeGSTIN(null);                            // ""
 ```
 
 ---
 
 ### `isValidGSTIN(gstin: unknown): boolean`
 
-Quick boolean check — validates format, state code, and checksum.
+Quick boolean check — cleans whitespace/hyphens/invisible characters and validates format, state code, and Luhn mod-36 check digit. It checks syntax and checksum only, not whether the GST registration is active.
 
 ```ts
-isValidGSTIN('27AAPFU0939F1ZV'); // true
-isValidGSTIN('00AAPFU0939F1ZV'); // false (invalid state code)
-isValidGSTIN(undefined);          // false
+isValidGSTIN('27AAPFU0939F1ZV');   // true
+isValidGSTIN('27 AAPFU0939F 1ZV'); // true
+isValidGSTIN('27-AAPFU0939F-1ZV'); // true
+isValidGSTIN('27aapfu0939f1zv');   // true
+isValidGSTIN('27/AAPFU0939F/1ZV'); // false
+isValidGSTIN('27.AAPFU0939F.1ZV'); // false
+isValidGSTIN('27AAPFUO939F1ZV');   // false (O is not corrected to 0)
+isValidGSTIN('00AAPFU0939F1ZV');   // false (invalid state code)
+isValidGSTIN(undefined);           // false
 ```
 
 ---
@@ -139,12 +158,12 @@ validateGSTIN('00AAPFU0939F1ZV');
 
 ### `parseGSTIN(gstin: unknown): GSTINParsedResult | null`
 
-Breaks down a GSTIN into its constituent parts. Returns `null` for unusable input.
+Breaks down a GSTIN into its constituent parts. Returns `null` for unusable input. `gstin` preserves what the user typed (trimmed only), while `normalized` holds the cleaned uppercase value.
 
 ```ts
-parseGSTIN('27AAPFU0939F1ZV');
+parseGSTIN('  27-aapfu0939f-1zv  ');
 // {
-//   gstin: '27AAPFU0939F1ZV',
+//   gstin: '27-aapfu0939f-1zv',
 //   normalized: '27AAPFU0939F1ZV',
 //   stateCode: '27',
 //   stateName: 'Maharashtra',
@@ -249,15 +268,20 @@ getStateNameByCode('07');    // "Delhi"
 
 All functions handle these edge cases gracefully:
 
-| Input              | Behavior                                        |
-| ------------------ | ----------------------------------------------- |
-| `null`             | Returns safe default (`""`, `false`, or `null`) |
-| `undefined`        | Returns safe default                            |
-| `""`               | Returns safe default                            |
-| `12345` (number)   | Returns safe default (non-string)               |
-| `"  27aapfu...  "` | Auto-trimmed and uppercased                     |
-| Short strings      | Returns `null` or validation failure            |
-| Long strings       | Returns validation failure                      |
+| Input                  | Behavior                                                      |
+| ---------------------- | ------------------------------------------------------------- |
+| `null`                 | Returns safe default (`""`, `false`, or `null`)               |
+| `undefined`            | Returns safe default                                          |
+| `""`                   | Returns safe default                                          |
+| `12345` (number)       | Returns safe default (non-string)                             |
+| `"  27aapfu...  "`     | Auto-cleaned and uppercased                                   |
+| `"27 AAPFU0939F 1ZV"`  | Internal spaces, tabs, line breaks, NBSP removed              |
+| `"27-AAPFU0939F-1ZV"`  | Internal hyphens/dashes (`-`, `–`, `—`, `−`) removed          |
+| Invisible chars / BOM  | Zero-width spaces and BOM removed anywhere in the value       |
+| `"27/AAPFU0939F/1ZV"`  | Other punctuation (`/`, `.`) is preserved and stays invalid   |
+| `"27AAPFUO939F1ZV"`    | Mistyped characters (`O` vs `0`) are never auto-corrected     |
+| Short strings          | Returns `null` or validation failure                          |
+| Long strings           | Returns validation failure                                    |
 
 ---
 
@@ -278,6 +302,7 @@ gstin-utils/
 ├── src/
 │   ├── index.ts          # Barrel exports
 │   ├── validator.ts      # Core validation & utility functions
+│   ├── sanitize.ts       # Internal input-cleaning helpers
 │   ├── checksum.ts       # Luhn mod-36 checksum algorithm
 │   ├── state-codes.ts    # State/UT code mapping
 │   └── types.ts          # TypeScript interfaces
@@ -285,6 +310,7 @@ gstin-utils/
 │   └── gstin-utils.test.ts
 ├── examples/
 │   └── usage.ts
+├── CHANGELOG.md
 ├── package.json
 ├── tsconfig.json
 ├── jest.config.js
@@ -337,4 +363,4 @@ Contributions are welcome! Please open an issue or submit a pull request.
 
 ## License
 
-[MIT](./LICENSE) © Ujjwal Pratap
+[MIT](./LICENSE) © Dheeraj Singh

@@ -35,9 +35,9 @@ export interface GSTINValidationResult {
  * Breaks down a GSTIN into its constituent parts.
  */
 export interface GSTINParsedResult {
-  /** The original GSTIN (as provided) */
+  /** The original GSTIN (trimmed, as provided) */
   gstin: string;
-  /** Normalized (trimmed + uppercased) GSTIN */
+  /** Normalized (cleaned and uppercased) GSTIN */
   normalized: string;
   /** First 2 digits — the GST state/UT code */
   stateCode: string;
